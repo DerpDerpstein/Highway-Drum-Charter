@@ -1,0 +1,17 @@
+# PyTorch with CUDA is installed first by "Setup (run once).bat"
+demucs==4.0.1
+beat-this==1.1.0
+adtof-pytorch @ https://github.com/xavriley/ADTOF-pytorch/archive/85c192e78f716ea0b111cc8a5ee4a8f6a3a4f8a9.zip
+librosa>=0.10
+soundfile>=0.12
+soxr>=0.3
+einops>=0.7
+rotary-embedding-torch>=0.6
+numpy>=1.26,<2.3
+mutagen>=1.47
+imageio-ffmpeg>=0.5
+yt-dlp[default]
+deno
+fastapi>=0.115
+uvicorn>=0.30
+python-multipart>=0.0.9

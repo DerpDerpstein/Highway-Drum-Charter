@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Highway Drum Charter</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Oxanium:wght@500;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css?v=1">
+</head>
+<body>
+
+<!-- ============================== LIBRARY ============================== -->
+<section id="library" class="view on">
+  <header class="topbar">
+    <div class="brand"><h1>HIGHWAY <span>DRUM CHARTER</span></h1><p class="muted" id="gpuLine">Checking GPU…</p></div>
+    <div class="grow"></div>
+    <button class="btn" id="btnSettings">⚙ Settings</button>
+  </header>
+  <div class="libwrap">
+    <div class="addrow">
+      <label class="drop" id="drop">
+        <input type="file" id="fileIn" accept=".mp3,.wav,.flac,.m4a,.ogg,.opus,audio/*" multiple hidden>
+        <div class="dropbig">＋ Add MP3</div>
+        <div class="muted">Click or drop audio files here</div>
+      </label>
+      <div class="yt">
+        <div class="ytlabel">Or paste a YouTube link</div>
+        <div class="ytrow"><input id="ytUrl" class="input" placeholder="https://www.youtube.com/watch?v=…"><button class="btn primary" id="btnYt">Chart it</button></div>
+        <div class="muted small">The AI splits the drums from the band, finds the beat and charts every hit. About a minute per song on your GPU.</div>
+      </div>
+    </div>
+    <div class="libhead"><h2>Your charts</h2><span class="muted" id="libCount"></span></div>
+    <div id="songs" class="songs"></div>
+  </div>
+</section>
+
+<!-- ============================== EDITOR ============================== -->
+<section id="editor" class="view">
+  <aside class="side left">
+    <button class="btn" id="btnBack">← Library</button>
+    <div class="songhead">
+      <img id="edArt" alt="">
+      <div><div class="t" id="edTitle"></div><div class="a" id="edArtist"></div>
+        <button class="link" id="btnInfo">Edit song info</button></div>
+    </div>
+    <div class="transport">
+      <button class="btn big" id="btnPlay">▶ Play</button>
+      <div class="timebox"><div id="tNow">0:00.0</div><div class="muted" id="tBar">Bar 1</div></div>
+    </div>
+    <input type="range" id="seek" min="0" max="1000" value="0" class="seek">
+    <div class="group">
+      <div class="glabel">Speed <span class="muted">(pitch stays the same)</span></div>
+      <div class="seg" id="speedSeg">
+        <button data-v="0.5">50%</button><button data-v="0.6">60%</button><button data-v="0.75">75%</button><button data-v="0.9">90%</button><button data-v="1">100%</button>
+      </div>
+    </div>
+    <div class="group">
+      <div class="glabel">Drums <span class="val" id="volDrumsV"></span></div>
+      <input type="range" id="volDrums" min="0" max="1" step="0.05">
+      <div class="glabel">Band <span class="val" id="volSongV"></span></div>
+      <input type="range" id="volSong" min="0" max="1" step="0.05">
+      <label class="chk"><input type="checkbox" id="optMetro"> Metronome click on the beat map</label>
+      <label class="chk"><input type="checkbox" id="optHitSounds"> Click on every note (to check timing)</label>
+    </div>
+    <div class="group">
+      <div class="glabel">Zoom</div>
+      <input type="range" id="zoom" min="0.4" max="3" step="0.05">
+    </div>
+    <div class="saved muted" id="saveState"></div>
+  </aside>
+
+  <main class="center" id="center">
+    <canvas id="hw"></canvas>
+    <div class="passbanner" id="passBanner"></div>
+    <div class="toast" id="toast"></div>
+  </main>
+
+  <aside class="side right">
+    <div class="tabs" id="tabs">
+      <button data-tab="edit" class="on">Edit</button><button data-tab="tap">Tap</button><button data-tab="beat">Beat map</button><button data-tab="ai">AI</button>
+    </div>
+
+    <div class="tab on" data-tab="edit">
+      <div class="glabel">Snap</div>
+      <div class="seg wrap" id="snapSeg">
+        <button data-v="1">1/4</button><button data-v="2">1/8</button><button data-v="4">1/16</button><button data-v="8">1/32</button>
+        <button data-v="3">1/12 ⅓</button><button data-v="6">1/24 ⅓</button><button data-v="0">Off</button>
+      </div>
+      <div class="help">
+        <div><b>Click</b> a lane: add a tom (snare on red)</div>
+        <div><b>Double-click</b>: cymbal (yellow, blue, green)</div>
+        <div><b>Click the KICK column</b>: add a kick</div>
+        <div><b>Drag a note</b>: move it (snaps)</div>
+        <div><b>Right-click</b> (or right-drag): delete</div>
+        <div><b>Double-click a note</b>: switch tom ↔ cymbal</div>
+        <div><b>Drag empty space</b>: select a box</div>
+      </div>
+      <div class="row">
+        <button class="btn" id="btnUndo" title="Ctrl+Z">↶ Undo</button><button class="btn" id="btnRedo" title="Ctrl+Y">↷ Redo</button>
+      </div>
+      <div class="row">
+        <button class="btn" id="btnResnap" title="Snap notes to the current beat map and snap setting">Snap selection to grid</button>
+      </div>
+      <div class="selinfo muted" id="selInfo"></div>
+      <div class="glabel" style="margin-top:14px">Export</div>
+      <button class="btn primary wide" id="btnExport">⬇ Export Clone Hero .sng</button>
+      <div class="muted small" id="exportInfo"></div>
+      <details class="keys"><summary>Keyboard shortcuts</summary>
+        <div><kbd>Space</kbd> play / pause</div>
+        <div><kbd>↑</kbd><kbd>↓</kbd> or wheel: move one snap step (Shift: one bar)</div>
+        <div><kbd>Ctrl</kbd>+wheel: zoom</div>
+        <div><kbd>Home</kbd> start of song</div>
+        <div><kbd>Del</kbd> delete selected, <kbd>C</kbd> tom ↔ cymbal</div>
+        <div><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Y</kbd> undo / redo, <kbd>Ctrl</kbd>+<kbd>A</kbd> select all</div>
+        <div><kbd>1</kbd>–<kbd>5</kbd> start a tap pass for that part</div>
+        <div><kbd>Esc</kbd> clear selection / cancel a pass</div>
+      </details>
+    </div>
+
+    <div class="tab" data-tab="tap">
+      <div class="help">Play the song and tap along for <b>one part at a time</b>. Your taps replace that part from where you start until you stop. The other parts are not touched.</div>
+      <div class="passes" id="passList">
+        <button class="pass" data-part="0"><i style="background:var(--orange)"></i>1 · Kick</button>
+        <button class="pass" data-part="1"><i style="background:var(--red)"></i>2 · Snare</button>
+        <button class="pass" data-part="2"><i style="background:var(--yellow)"></i>3 · Hi-hat / Tom 1</button>
+        <button class="pass" data-part="3"><i style="background:var(--blue)"></i>4 · Ride / Tom 2</button>
+        <button class="pass" data-part="4"><i style="background:var(--green)"></i>5 · Crash / Floor tom</button>
+      </div>
+      <div class="row" id="passStop" style="display:none"><button class="btn primary" id="passStopKeep">✓ Stop &amp; save taps</button><button class="btn" id="passStopCancel">✕ Cancel</button></div>
+      <div class="help keys2">
+        <div><kbd>Space</kbd> or <kbd>F</kbd>: tap (cymbal on lanes 3–5)</div>
+        <div><kbd>J</kbd>: tap a tom (lanes 3–5)</div>
+        <div><kbd>Enter</kbd> or <b>Stop &amp; save taps</b>: keep your taps (saved automatically)</div><div><kbd>Esc</kbd> or <b>Cancel</b>: throw the pass away</div><div>The pass also saves by itself when the song ends.</div>
+      </div>
+      <div class="glabel">Start from</div>
+      <div class="seg" id="passFrom"><button data-v="here">Where I am</button><button data-v="start">Start of song</button></div>
+      <label class="chk"><input type="checkbox" id="optPreroll"> One bar run-up before it starts</label>
+      <label class="chk"><input type="checkbox" id="optShowOld"> Show the old notes ahead (dimmed)</label>
+      <label class="chk"><input type="checkbox" id="optSnapTaps"> Snap taps to the grid</label>
+      <div class="glabel">Tap timing <span class="val" id="tapOffV"></span></div>
+      <input type="range" id="tapOff" min="-150" max="150" step="1">
+      <button class="btn wide" id="btnCalib">Measure my tap timing</button>
+      <div class="muted small">If your taps land late, measure once: tap Space on 16 clicks.</div>
+    </div>
+
+    <div class="tab" data-tab="beat">
+      <div class="help" id="beatSummary"></div>
+      <label class="chk"><input type="checkbox" id="optEditBeats"> Edit beat lines on the highway</label>
+      <div class="help">
+        <div><b>Drag</b> a beat line to move it</div>
+        <div><b>Shift+drag</b>: move it and everything after</div>
+        <div><b>Double-click</b> between lines: add a beat</div>
+        <div><b>Right-click</b> a line: remove that beat</div>
+        <div><b>Click</b> a line to pick it, then:</div>
+      </div>
+      <div class="row">
+        <button class="btn" id="btnDownbeat">Bar starts here</button>
+        <select id="bpb" class="input sm"><option>2</option><option>3</option><option selected>4</option><option>5</option><option>6</option><option>7</option><option>8</option></select><span class="muted">beats per bar</span>
+      </div>
+      <div class="glabel">Tap the beat</div>
+      <div class="help">Plays from where you are; tap Space on every beat (quarter note). Your taps replace the beat map until you stop.</div>
+      <button class="btn wide" id="btnTapBeats">Start beat tap pass</button>
+      <div class="glabel">Whole map</div>
+      <div class="row">
+        <button class="btn" id="btnShiftEarly">← 5 ms</button><button class="btn" id="btnShiftLate">5 ms →</button>
+      </div>
+      <div class="muted small">Moves every beat line. Notes stay where they are.</div>
+      <button class="btn wide" id="btnResnapAll">Snap all notes to the beat map</button>
+    </div>
+
+    <div class="tab" data-tab="ai">
+      <div class="help">Change how easily the AI counts a hit, then re-detect. Only the ticked parts are replaced.</div>
+      <div id="sensRows"></div>
+      <button class="btn primary wide" id="btnRedetect">Re-detect ticked parts</button>
+      <button class="btn wide" id="btnResetAi">Go back to the original AI chart</button>
+      <div class="muted small" id="aiInfo"></div>
+    </div>
+  </aside>
+</section>
+
+<!-- ============================== DIALOGS ============================== -->
+<div class="modal" id="mInfo"><div class="card">
+  <h3>Song info</h3>
+  <div class="form">
+    <label>Title<input class="input" data-k="title"></label>
+    <label>Artist<input class="input" data-k="artist"></label>
+    <label>Album<input class="input" data-k="album"></label>
+    <label>Year<input class="input" data-k="year"></label>
+    <label>Genre<input class="input" data-k="genre"></label>
+    <label>Charter<input class="input" data-k="charter"></label>
+    <label>Preview starts (s)<span class="row"><input class="input" data-k="preview_start" type="number" step="0.1"><button class="btn" id="btnPreviewHere">Use where I am</button></span></label>
+    <label>Album art<input type="file" id="artIn" accept="image/*"></label>
+  </div>
+  <div class="row end"><button class="btn" data-close>Cancel</button><button class="btn primary" id="btnInfoSave">Save</button></div>
+</div></div>
+
+<div class="modal" id="mSettings"><div class="card">
+  <h3>Settings</h3>
+  <div class="form">
+    <label>Save .sng files to<input class="input" id="setOut"></label>
+    <div class="muted small">Tip: point this at the Songs folder Drum Chart Hero or Clone Hero reads.</div>
+    <label>Default charter name<input class="input" id="setCharter"></label>
+  </div>
+  <div class="row end"><button class="btn" id="btnOpenOut">Open folder</button><button class="btn" data-close>Cancel</button><button class="btn primary" id="btnSetSave">Save</button></div>
+</div></div>
+
+<div class="modal" id="mConfirm"><div class="card">
+  <h3 id="cfTitle"></h3><p id="cfText"></p>
+  <div class="row end"><button class="btn" data-close>Cancel</button><button class="btn primary" id="cfOk">OK</button></div>
+</div></div>
+
+<div class="modal" id="mCalib"><div class="card">
+  <h3>Measure tap timing</h3>
+  <p>Press <kbd>Space</kbd> on each click. 4 count-in clicks, then 16 to tap.</p>
+  <div class="calib" id="calibOut">Press Start</div>
+  <div class="row end"><button class="btn" data-close>Close</button><button class="btn primary" id="btnCalibGo">Start</button></div>
+</div></div>
+
+<script src="js/sprites.js?v=1"></script>
+<script src="js/audio.js?v=1"></script>
+<script src="js/editor.js?v=1"></script>
+<script src="js/app.js?v=2"></script>
+</body>
+</html>

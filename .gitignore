@@ -1,0 +1,7 @@
+.venv/
+Projects/
+Output/
+settings.json
+__pycache__/
+*.pyc
+Example Song/
