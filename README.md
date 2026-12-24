@@ -14,6 +14,9 @@ If you have the **full mix** (playthrough), the **drumless** and the **drums-onl
 - The chart comes from the real drum track, so there is no AI separation. Quiet kicks, snares and toms are checked against the song's own drum sounds, toms are told apart in the stereo sides, and a crash that is played like a ride goes on green.
 - Hits that keep landing on the same spot in the beat (a swung off-beat) all snap to the same grid line.
 
+## Album art
+Click a song's picture in *Your charts* (or in the editor) to choose one, or drop a picture on the song. The Soundslice box has its own *Album art* button. Export the song again after changing it.
+
 ## Lanes (Clone Hero 4-lane pro drums)
 | Lane | Tom | Cymbal |
 |---|---|---|

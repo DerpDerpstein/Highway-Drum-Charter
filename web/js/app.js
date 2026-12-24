@@ -37,7 +37,8 @@
     if (!list.length) { $('#songs').innerHTML = '<div class="muted">No charts yet. Add an MP3 or paste a YouTube link above.</div>'; return; }
     $('#songs').innerHTML = list.map((p) => {
       const j = jobBy[p.id];
-      const art = p.art ? `<img src="/api/projects/${p.id}/file/album.jpg?${p.created}" alt="">` : '<div class="noart">🥁</div>';
+      const pic = p.art ? `<img src="/api/projects/${p.id}/file/album.jpg?${p.art}" alt="">` : '<div class="noart">🥁</div>';
+      const art = `<div class="songart${p.art ? '' : ' empty'}" data-art="${p.id}" title="Click to choose album art, or drop a picture on this song">${pic}<i>${p.art ? 'Change art' : '＋ Add art'}</i></div>`;
       let status = '';
       if (p.status === 'processing') {
         const pr = j ? Math.round(j.progress * 100) : 0;
@@ -49,7 +50,7 @@
       }
       const acts = p.status === 'ready' ? `<button class="btn primary" data-open="${p.id}">Open</button>`
         : p.status === 'error' ? `<button class="btn" data-rerun="${p.id}">Try again</button>` : '';
-      return `<div class="song">${art}<div class="info"><div class="t">${esc(p.title || 'Untitled')}</div><div class="a">${esc(p.artist || '')}</div>${status}</div>
+      return `<div class="song" data-id="${p.id}">${art}<div class="info"><div class="t">${esc(p.title || 'Untitled')}</div><div class="a">${esc(p.artist || '')}</div>${status}</div>
         <div class="acts">${acts}<button class="btn danger" data-del="${p.id}" title="Delete this chart">✕</button></div></div>`;
     }).join('');
     const busy = list.some((p) => p.status === 'processing');
@@ -68,7 +69,27 @@
       }
     }
   });
+  /* ---- album art: click a song's picture, or drop a picture on the song ---- */
+  const isPic = (f) => f.type.startsWith('image/');
+  async function setArt(id, f) {
+    const fd = new FormData(); fd.append('file', f);
+    try { await api(`/api/projects/${id}/art`, { method: 'POST', body: fd }); toast('Album art saved. Export the song to put it in the .sng'); return true; } catch (e) { toast('Album art not saved: ' + e.message); return false; }
+  }
+  // one lasting file input: the cards are redrawn while a song is charting
+  let artFor = null;
+  const songArtIn = $('#songArtIn');
+  $('#songs').addEventListener('click', (e) => { const a = e.target.closest('.songart'); if (a) { artFor = a.dataset.art; songArtIn.click(); } });
+  songArtIn.addEventListener('change', async () => { const f = songArtIn.files[0]; if (f && artFor) await setArt(artFor, f); songArtIn.value = ''; refreshLibrary(); });
+  $('#songs').addEventListener('dragover', (e) => { const s = e.target.closest('.song'); $$('.song.over').forEach((x) => x !== s && x.classList.remove('over')); if (s && [...e.dataTransfer.items].some((i) => i.type.startsWith('image/'))) s.classList.add('over'); });
+  $('#songs').addEventListener('dragleave', (e) => { const s = e.target.closest('.song'); if (s && !s.contains(e.relatedTarget)) s.classList.remove('over'); });
+  $('#songs').addEventListener('drop', async (e) => {
+    $$('.song.over').forEach((x) => x.classList.remove('over'));
+    const s = e.target.closest('.song'), f = [...e.dataTransfer.files].find(isPic); if (!s || !f) return;
+    e.preventDefault(); e.stopPropagation(); drop.classList.remove('over'); await setArt(s.dataset.id, f); refreshLibrary();
+  });
   async function uploadFiles(files) {
+    if (files.some(isPic)) toast('To add album art, drop the picture on a song');
+    files = files.filter((f) => !isPic(f)); if (!files.length) return;
     for (const f of files) {
       const fd = new FormData(); fd.append('file', f);
       toast('Uploading ' + f.name);
@@ -99,7 +120,16 @@
     $('#btnSlice').disabled = !(slice.full && slice.band && slice.drums);
   }
   /* several files at once: sort them by name, then fill what is left in order */
+  let slicePic = null;
+  function setSlicePic(f) {
+    const el = $('#sliceArt'), img = $('img', el); if (img.src) URL.revokeObjectURL(img.src);
+    $('#sliceMsg').textContent = ''; slicePic = f; el.classList.toggle('filled', !!f); $('span', el).textContent = f ? 'Change art' : '＋ Album art';
+    if (f) img.src = URL.createObjectURL(f); else img.removeAttribute('src');
+  }
+  $('#sliceArtIn').addEventListener('change', (e) => { if (e.target.files[0]) setSlicePic(e.target.files[0]); e.target.value = ''; });
   function sliceAdd(files, role) {
+    const pic = files.find(isPic); if (pic) setSlicePic(pic);
+    files = files.filter((f) => !isPic(f)); if (!files.length) return;
     files = files.slice(0, 3);
     if (files.length === 1 && role) slice[role] = files[0];
     else {
@@ -123,10 +153,11 @@
     const b = $('#btnSlice'); if (b.disabled) return;
     const fd = new FormData(); for (const k of ['full', 'band', 'drums']) fd.append(k, slice[k]);
     fd.append('title', $('#sliceTitle').value); fd.append('artist', $('#sliceArtist').value);
+    if (slicePic) fd.append('picture', slicePic);
     b.disabled = true; b.textContent = 'Uploading…'; $('#sliceMsg').textContent = '';
     try {
       await api('/api/projects/stems', { method: 'POST', body: fd });
-      slice.full = slice.band = slice.drums = null; autoTitle = ''; $('#sliceTitle').value = ''; $('#sliceArtist').value = '';
+      slice.full = slice.band = slice.drums = null; setSlicePic(null); autoTitle = ''; $('#sliceTitle').value = ''; $('#sliceArtist').value = '';
     } catch (e) {
       if (e.status === 404 || e.status === 405) { $('#oldCopy').hidden = false; $('#sliceMsg').textContent = 'Not started: an older copy of the app is still running. Close every black “Highway Drum Charter” window, then start the app again.'; }
       else $('#sliceMsg').textContent = 'Not started: ' + (e.status ? e.message : 'can’t reach the app, or one of the files was moved or changed. Is the black window still open?');
@@ -327,6 +358,7 @@
     $$('#mInfo [data-k]').forEach((i) => { i.value = ed.proj.meta[i.dataset.k] ?? ''; });
     $('#mInfo').classList.add('on');
   });
+  $('#edArtIn').addEventListener('change', async (e) => { const f = e.target.files[0]; e.target.value = ''; if (f && current && await setArt(current, f)) setHead(ed.proj); });
   $('#btnPreviewHere').addEventListener('click', () => { $('#mInfo [data-k="preview_start"]').value = player.time.toFixed(1); });
   $('#btnInfoSave').addEventListener('click', async () => {
     $$('#mInfo [data-k]').forEach((i) => { ed.proj.meta[i.dataset.k] = i.dataset.k === 'preview_start' ? +i.value || 0 : i.value.trim(); });

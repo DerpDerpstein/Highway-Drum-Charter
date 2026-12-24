@@ -6,7 +6,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Oxanium:wght@500;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css?v=3">
+<link rel="stylesheet" href="css/style.css?v=4">
 </head>
 <body>
 
@@ -40,11 +40,12 @@
         <label class="slot" data-role="band"><input type="file" accept=".mp3,.wav,.flac,.m4a,.ogg,.opus,audio/*" hidden><b>Drumless</b><span class="muted small">Band without drums</span><span class="fname"></span></label>
         <label class="slot" data-role="drums"><input type="file" accept=".mp3,.wav,.flac,.m4a,.ogg,.opus,audio/*" hidden><b>Drums only</b><span class="muted small">Just the drum track</span><span class="fname"></span></label>
       </div>
-      <div class="ytrow"><input id="sliceTitle" class="input" placeholder="Song title"><input id="sliceArtist" class="input" placeholder="Artist"><button class="btn primary" id="btnSlice" disabled>Chart it</button></div>
+      <div class="ytrow"><label class="artpick" id="sliceArt" title="Album art: click, or drop a picture here"><input type="file" id="sliceArtIn" accept="image/*" hidden><img alt=""><span>＋ Album art</span></label><input id="sliceTitle" class="input" placeholder="Song title"><input id="sliceArtist" class="input" placeholder="Artist"><button class="btn primary" id="btnSlice" disabled>Chart it</button></div>
       <div class="slicemsg" id="sliceMsg"></div>
     </div>
     <div class="libhead"><h2>Your charts</h2><span class="muted" id="libCount"></span></div>
     <div id="songs" class="songs"></div>
+    <input type="file" id="songArtIn" accept="image/*" hidden>
   </div>
 </section>
 
@@ -53,7 +54,7 @@
   <aside class="side left">
     <button class="btn" id="btnBack">← Library</button>
     <div class="songhead">
-      <img id="edArt" alt="">
+      <label class="edart" title="Change album art"><img id="edArt" alt=""><span>＋ Art</span><input type="file" id="edArtIn" accept="image/*" hidden></label>
       <div><div class="t" id="edTitle"></div><div class="a" id="edArtist"></div>
         <button class="link" id="btnInfo">Edit song info</button></div>
     </div>
@@ -233,6 +234,6 @@
 <script src="js/sprites.js?v=1"></script>
 <script src="js/audio.js?v=1"></script>
 <script src="js/editor.js?v=1"></script>
-<script src="js/app.js?v=4"></script>
+<script src="js/app.js?v=5"></script>
 </body>
 </html>

@@ -110,7 +110,7 @@ def list_projects():
         out.append({
             "id": p["id"], "title": p["meta"].get("title"), "artist": p["meta"].get("artist"),
             "status": p.get("status"), "created": p.get("created"), "duration": p.get("duration"),
-            "notes": len(p.get("notes") or []), "art": (d / "album.jpg").exists(),
+            "notes": len(p.get("notes") or []), "art": (d / "album.jpg").stat().st_mtime if (d / "album.jpg").exists() else 0,
             "exported": p.get("exported"), "error": p.get("error"),
             "kind": (p.get("source") or {}).get("kind"),
         })

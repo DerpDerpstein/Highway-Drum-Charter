@@ -134,7 +134,7 @@ async def upload(file: UploadFile = File(...)):
 
 @app.post("/api/projects/stems")
 async def upload_stems(full: UploadFile = File(...), band: UploadFile = File(...), drums: UploadFile = File(...),
-                       title: str = Form(""), artist: str = Form("")):
+                       title: str = Form(""), artist: str = Form(""), picture: UploadFile | None = File(None)):
     """Soundslice song: full mix (playthrough), drumless and drums only."""
     from . import stems
     from .pipeline import read_tags
@@ -146,13 +146,19 @@ async def upload_stems(full: UploadFile = File(...), band: UploadFile = File(...
     for k, u in ups.items():
         with open(d / files[k], "wb") as fh:
             shutil.copyfileobj(u.file, fh)
+    if picture is not None and picture.filename:
+        try:
+            save_art(pid, picture)
+        except HTTPException:
+            store.delete_project(pid)
+            raise
     meta, art = read_tags(d / files["full"])
     meta.pop("title", None)  # usually "Playthrough"
     typed = {k: v.strip() for k, v in (("title", title), ("artist", artist)) if v.strip()}
     p = store.load(pid)
     p["meta"].update({"title": stems.song_name(names.values()), **meta, **typed})
     store.save(pid, p)
-    if art:
+    if art and not (d / "album.jpg").exists():
         (d / "album.jpg").write_bytes(art)
     enqueue(pid)
     return {"id": pid}
@@ -230,16 +236,28 @@ def do_export(pid: str, body: dict = Body(default={})):
     return export.export_sng(pid, body.get("out_dir"), bool(body.get("overwrite")))
 
 
-@app.post("/api/projects/{pid}/art")
-async def set_art(pid: str, file: UploadFile = File(...)):
+def save_art(pid: str, file: UploadFile):
+    """Any picture -> square 512 px album.jpg, which also goes into the exported .sng."""
     from .pipeline import _run, ffmpeg_exe
     d = store.project_dir(pid)
-    tmp = d / ("art_upload" + os.path.splitext(file.filename or ".jpg")[1])
+    tmp = d / ("art_upload" + os.path.splitext(os.path.basename(file.filename or ".jpg"))[1])
+    new = d / "art_new.jpg"
     with open(tmp, "wb") as fh:
         shutil.copyfileobj(file.file, fh)
-    _run([ffmpeg_exe(), "-v", "error", "-y", "-i", str(tmp), "-vf",
-          "crop='min(iw,ih)':'min(iw,ih)',scale=512:512", str(d / "album.jpg")])
-    tmp.unlink(missing_ok=True)
+    try:
+        _run([ffmpeg_exe(), "-v", "error", "-y", "-i", str(tmp), "-frames:v", "1", "-vf",
+              "crop='min(iw,ih)':'min(iw,ih)',scale=512:512", str(new)])
+        os.replace(new, d / "album.jpg")
+    except (RuntimeError, OSError):
+        raise HTTPException(400, "That picture couldn't be read. Try a JPG or PNG.")
+    finally:
+        tmp.unlink(missing_ok=True)
+        new.unlink(missing_ok=True)
+
+
+@app.post("/api/projects/{pid}/art")
+async def set_art(pid: str, file: UploadFile = File(...)):
+    save_art(pid, file)
     return {"ok": True}
 
 
