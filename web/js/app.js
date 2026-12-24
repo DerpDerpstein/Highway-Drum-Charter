@@ -6,7 +6,7 @@
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const api = async (path, opts = {}) => {
     const r = await fetch(path, { headers: opts.body && !(opts.body instanceof FormData) ? { 'Content-Type': 'application/json' } : {}, ...opts, body: opts.body && !(opts.body instanceof FormData) ? JSON.stringify(opts.body) : opts.body });
-    if (!r.ok) { let m = r.statusText; try { const j = await r.json(); m = j.detail || m; } catch (e) { /* */ } throw new Error(m); }
+    if (!r.ok) { let m = r.statusText; try { const j = await r.json(); m = j.detail || m; } catch (e) { /* */ } const err = new Error(m); err.status = r.status; throw err; }
     return r.json();
   };
 
@@ -123,11 +123,14 @@
     const b = $('#btnSlice'); if (b.disabled) return;
     const fd = new FormData(); for (const k of ['full', 'band', 'drums']) fd.append(k, slice[k]);
     fd.append('title', $('#sliceTitle').value); fd.append('artist', $('#sliceArtist').value);
-    b.disabled = true; b.textContent = 'Uploading…';
+    b.disabled = true; b.textContent = 'Uploading…'; $('#sliceMsg').textContent = '';
     try {
       await api('/api/projects/stems', { method: 'POST', body: fd });
       slice.full = slice.band = slice.drums = null; autoTitle = ''; $('#sliceTitle').value = ''; $('#sliceArtist').value = '';
-    } catch (e) { toast('Upload failed: ' + e.message); }
+    } catch (e) {
+      if (e.status === 404 || e.status === 405) { $('#oldCopy').hidden = false; $('#sliceMsg').textContent = 'Not started: an older copy of the app is still running. Close every black “Highway Drum Charter” window, then start the app again.'; }
+      else $('#sliceMsg').textContent = 'Not started: ' + (e.status ? e.message : 'can’t reach the app, or one of the files was moved or changed. Is the black window still open?');
+    }
     b.textContent = 'Chart it'; sliceUi(); refreshLibrary();
   });
   sliceUi();
@@ -370,6 +373,7 @@
   /* ============================================================ start */
   (async function init() {
     refreshLibrary();
+    api('/api/version').catch((e) => { if (e.status) $('#oldCopy').hidden = false; });
     settings = await api('/api/settings').catch(() => ({}));
     $('#gpuLine').textContent = settings.gpu ? `AI runs on ${settings.gpu}` : 'No NVIDIA GPU found: the AI will run on the CPU (slow)';
     segInit('#snapSeg', String(settings.snap ?? 4), (v) => { ed.snapDiv = +v; saveSetting({ snap: v }); }); ed.snapDiv = +(settings.snap ?? 4);

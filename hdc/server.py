@@ -1,12 +1,17 @@
 """Local web server: the editor UI talks to this. Run: python -m hdc.server"""
 from __future__ import annotations
 
+import hashlib
+import json
 import os
 import queue
 import shutil
+import subprocess
 import threading
 import time
 import traceback
+import urllib.error
+import urllib.request
 import webbrowser
 from pathlib import Path
 
@@ -19,6 +24,8 @@ from . import export, store
 PORT = int(os.environ.get("HDC_PORT", "47620"))
 WEB = Path(__file__).resolve().parent.parent / "web"
 app = FastAPI(title="Highway Drum Charter")
+# changes whenever the app's code does, so a copy left running after an update can be spotted
+VERSION = hashlib.md5(b"".join(p.read_bytes() for p in sorted(Path(__file__).parent.glob("*.py")))).hexdigest()[:12]
 
 
 # ---------------------------------------------------------------- jobs (one at a time: one GPU)
@@ -79,6 +86,11 @@ def enqueue(pid):
 
 
 # ---------------------------------------------------------------- API
+@app.get("/api/version")
+def version():
+    return {"version": VERSION}
+
+
 @app.get("/api/settings")
 def get_settings():
     s = store.load_settings()
@@ -257,7 +269,73 @@ def index():
 app.mount("/", StaticFiles(directory=str(WEB)), name="web")
 
 
+# ---------------------------------------------------------------- a copy that is already running
+def _ask(path):
+    # no proxy: this is always our own PC
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    with opener.open(f"http://127.0.0.1:{PORT}{path}", timeout=3) as r:
+        return json.loads(r.read())
+
+
+def listening_pid(netstat: str, port: int):
+    """Process id that listens on the port, from the output of Windows' netstat -ano."""
+    for line in netstat.splitlines():
+        f = line.split()
+        # state is translated on non-English Windows; a listener's far end is always port 0
+        if len(f) >= 5 and f[0].upper() == "TCP" and f[1].endswith(f":{port}") and f[2].endswith(":0") and f[-1].isdigit():
+            return int(f[-1])
+    return None
+
+
+def clear_old_copy() -> bool:
+    """True when this copy should start. An older copy left running after an update holds the
+    port, so the new code would never be used: close it, unless it is busy charting."""
+    try:
+        if _ask("/openapi.json").get("info", {}).get("title") != app.title:
+            raise ValueError
+    except urllib.error.URLError as e:
+        if not isinstance(e, urllib.error.HTTPError):
+            return True  # nothing there
+        print(f"Another program is using port {PORT}. Close it and start again.")
+        return False
+    except Exception:
+        print(f"Another program is using port {PORT}. Close it and start again.")
+        return False
+    try:
+        running = _ask("/api/version").get("version")
+    except Exception:
+        running = None  # from before versions existed
+    if running == VERSION:
+        print("Highway Drum Charter is already running. Opening it in your browser.")
+        if os.environ.get("HDC_NO_BROWSER") != "1":
+            webbrowser.open(f"http://localhost:{PORT}/")
+        return False
+    try:
+        busy = any(j["state"] in ("queued", "running") for j in _ask("/api/jobs"))
+    except Exception:
+        busy = False
+    if busy:
+        print("An older copy is still charting a song. Let it finish, then start the app again.")
+        return False
+    if os.name == "nt":
+        out = subprocess.run(["netstat", "-ano", "-p", "TCP"], capture_output=True, text=True, errors="replace").stdout
+        pid = listening_pid(out, PORT)
+        if pid and pid != os.getpid():
+            print("Closing the older copy that was still running...")
+            subprocess.run(["taskkill", "/F", "/PID", str(pid)], capture_output=True)
+            for _ in range(20):
+                time.sleep(0.25)
+                try:
+                    _ask("/api/jobs")
+                except Exception:
+                    return True
+    print("An older copy of Highway Drum Charter is still running. Close its black window, then start again.")
+    return False
+
+
 def main():
+    if not clear_old_copy():
+        return
     import uvicorn
     if os.environ.get("HDC_NO_BROWSER") != "1":
         threading.Timer(1.5, lambda: webbrowser.open(f"http://localhost:{PORT}/")).start()
