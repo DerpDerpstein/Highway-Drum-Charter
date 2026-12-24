@@ -8,6 +8,12 @@ Turns a song (MP3 or a YouTube link) into a Clone Hero **Expert pro-drums** char
 3. **Finds drum hits** in the drum stem (ADTOF): kick, snare, toms, hi-hat, crash/ride. Toms are split into tom 1 / tom 2 / floor by pitch; ride vs crash by pattern.
 4. **Snaps** every hit to the grid (16ths, triplets or 32nds, whichever fits each beat).
 
+## Soundslice songs (three tracks)
+If you have the **full mix** (playthrough), the **drumless** and the **drums-only** track, use the *Soundslice song* box instead. Drop all three files on it: they are sorted by file name, and you can change any box.
+- The tracks are lined up by the click at the start of each file, and checked by matching the drums and the band against the full mix. Without a click, the music alone is used. The click is then silenced.
+- The chart comes from the real drum track, so there is no AI separation. Quiet kicks, snares and toms are checked against the song's own drum sounds, toms are told apart in the stereo sides, and a crash that is played like a ride goes on green.
+- Hits that keep landing on the same spot in the beat (a swung off-beat) all snap to the same grid line.
+
 ## Lanes (Clone Hero 4-lane pro drums)
 | Lane | Tom | Cymbal |
 |---|---|---|

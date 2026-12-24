@@ -120,6 +120,32 @@ async def upload(file: UploadFile = File(...)):
     return {"id": pid}
 
 
+@app.post("/api/projects/stems")
+async def upload_stems(full: UploadFile = File(...), band: UploadFile = File(...), drums: UploadFile = File(...),
+                       title: str = Form(""), artist: str = Form("")):
+    """Soundslice song: full mix (playthrough), drumless and drums only."""
+    from . import stems
+    from .pipeline import read_tags
+    ups = {"full": full, "band": band, "drums": drums}
+    names = {k: os.path.basename(u.filename or f"{k}.mp3") for k, u in ups.items()}
+    files = {k: k + (os.path.splitext(n)[1].lower() or ".mp3") for k, n in names.items()}
+    pid = store.new_project({}, {"kind": "stems", "names": names, "files": files})
+    d = store.project_dir(pid)
+    for k, u in ups.items():
+        with open(d / files[k], "wb") as fh:
+            shutil.copyfileobj(u.file, fh)
+    meta, art = read_tags(d / files["full"])
+    meta.pop("title", None)  # usually "Playthrough"
+    typed = {k: v.strip() for k, v in (("title", title), ("artist", artist)) if v.strip()}
+    p = store.load(pid)
+    p["meta"].update({"title": stems.song_name(names.values()), **meta, **typed})
+    store.save(pid, p)
+    if art:
+        (d / "album.jpg").write_bytes(art)
+    enqueue(pid)
+    return {"id": pid}
+
+
 @app.post("/api/projects/youtube")
 def youtube(body: dict = Body(...)):
     url = str(body.get("url") or "").strip()

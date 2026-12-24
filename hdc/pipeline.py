@@ -13,7 +13,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import analysis, store
+from . import analysis, stems, store
 
 SR = 44100
 _models = {}
@@ -221,6 +221,8 @@ def process(project_id: str, job):
     pdir = store.project_dir(project_id)
     proj = store.load(project_id)
     src_info = proj["source"]
+    if src_info["kind"] == "stems":
+        return process_stems(project_id, proj, job)
     t_start = time.time()
 
     if src_info["kind"] == "youtube":
@@ -286,11 +288,71 @@ def process(project_id: str, job):
     job.step("Done", 1.0)
 
 
+def process_stems(project_id: str, proj: dict, job):
+    """A Soundslice song: full mix, drumless and drums only are already separate files, so
+    line them up and chart straight from the real drum track."""
+    t_start = time.time()
+    pdir = store.project_dir(project_id)
+    files = proj["source"]["files"]
+
+    job.step("Reading the three tracks", 0.03)
+    tracks = {k: decode(pdir / files[k]) for k in stems.ROLES}
+    job.step("Lining up the three tracks", 0.12)
+    tracks, report = stems.align(tracks)
+    for s in report["notes"]:
+        job.log(s)
+    mix, drums, backing = tracks["full"], tracks["drums"], tracks["band"]
+    duration = mix.shape[1] / SR
+    proj["duration"] = duration
+
+    job.step("Saving the tracks", 0.3)
+    encode_ogg(drums, pdir / "drums.ogg")
+    encode_ogg(backing, pdir / "song.ogg")
+
+    job.step("Finding the beat", 0.5)
+    beats, downbeats = track_beats(mix)
+
+    job.step("Finding drum hits", 0.65)
+    act = transcribe(drums, pdir)
+    np.save(pdir / "activations.npy", act)
+
+    job.step("Building the beat map", 0.82)
+    sens = proj.get("sens") or dict(analysis.DEFAULT_SENS)
+    picks = analysis.pick_peaks(act, analysis.thresholds_from_sens(sens))
+    anchor = np.sort(stems.refine_times(np.concatenate([picks[0], picks[1]]), drums.mean(0)))
+    bt, ms, info = analysis.clean_beats(beats, downbeats, duration, anchor)
+    bt = stems.lock_to_hits(bt, info["segments"], anchor)
+    bt, ms = stems.bridge_steady(bt, ms, info["segments"], beats, downbeats)
+    proj.update(beats=bt, measures=ms, beat_info=info, raw_beats=[float(x) for x in beats],
+                raw_downbeats=[float(x) for x in downbeats])
+
+    job.step("Charting notes", 0.9)
+    raw, found = stems.detect(act, float(np.median(np.diff(bt))), drums, SR, sens)
+    notes = stems.snap(raw, bt)
+    proj.update(notes=notes, ai_notes=notes, sens=sens, stems={**report, **found})
+
+    job.step("Drawing waveforms", 0.96)
+    wf = {
+        "per_sec": 200,
+        "drums": analysis.peaks(drums.mean(0), SR).tolist(),
+        "song": analysis.peaks(backing.mean(0), SR).tolist(),
+    }
+    (pdir / "waveform.json").write_text(json.dumps(wf))
+    proj["status"] = "ready"
+    proj["analysis_seconds"] = round(time.time() - t_start, 1)
+    store.save(project_id, proj)
+    job.step("Done", 1.0)
+
+
 def redetect(project_id: str, sens: dict):
     """Re-pick hits from saved activations with new sensitivity; returns snapped notes."""
     pdir = store.project_dir(project_id)
     proj = store.load(project_id)
     act = np.load(pdir / "activations.npy")
+    if proj["source"]["kind"] == "stems":
+        beat = float(np.median(np.diff(proj["beats"])))
+        raw, _ = stems.detect(act, beat, decode(pdir / "drums.ogg"), SR, sens)
+        return stems.snap(raw, proj["beats"])
     drums = decode(pdir / "drums.ogg").mean(0)
     raw = analysis.build_notes(act, proj["beats"], drums, SR, sens)
     return analysis.snap_notes(raw, proj["beats"])

@@ -45,7 +45,7 @@
       } else if (p.status === 'error') {
         status = `<div class="err">${esc(p.error || 'Something went wrong')}</div>`;
       } else {
-        status = `<div class="meta">${p.notes} notes · ${fmtDur(p.duration)}${p.exported ? ' · exported ✓' : ''}</div>`;
+        status = `<div class="meta">${p.notes} notes · ${fmtDur(p.duration)}${p.kind === 'stems' ? ' · 3 tracks' : ''}${p.exported ? ' · exported ✓' : ''}</div>`;
       }
       const acts = p.status === 'ready' ? `<button class="btn primary" data-open="${p.id}">Open</button>`
         : p.status === 'error' ? `<button class="btn" data-rerun="${p.id}">Try again</button>` : '';
@@ -81,6 +81,57 @@
   ['dragenter', 'dragover'].forEach((ev) => document.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add('over'); }));
   ['dragleave', 'drop'].forEach((ev) => document.addEventListener(ev, (e) => { e.preventDefault(); if (ev === 'drop' || !e.relatedTarget) drop.classList.remove('over'); }));
   document.addEventListener('drop', (e) => { if ($('#library').classList.contains('on') && e.dataTransfer.files.length) uploadFiles([...e.dataTransfer.files]); });
+
+  /* ---- Soundslice: full mix + drumless + drums only ---- */
+  const slice = { full: null, band: null, drums: null };
+  let autoTitle = '';
+  const ROLE_RX = [['band', /drum\s*-?less|(no|without|minus)\s+drums?|backing(\s+track)?/gi], ['drums', /(isolated\s+)?drums?\s+only|only\s+drums?|isolated\s+drums?|drum\s+(track|stem)|drums?\s+solo/gi], ['full', /play\s*-?\s*through|full\s+(mix|song|track)|with\s+drums/gi]];
+  const plainName = (n) => n.replace(/\.[a-z0-9]{2,4}$/i, '').replace(/[_\s]+/g, ' ').trim();
+  const guessRole = (n) => (ROLE_RX.find(([, rx]) => plainName(n).search(rx) >= 0) || [])[0];
+  function guessTitle() {
+    return Object.values(slice).filter(Boolean).map((f) => ROLE_RX.reduce((s, [, rx]) => s.replace(rx, ' '), plainName(f.name))
+      .replace(/\b(no|with|without)\s+click\b/gi, ' ').replace(/[([]\s*[)\]]/g, ' ').replace(/\s+/g, ' ').replace(/^[ \-–_.,]+|[ \-–_.,]+$/g, ''))
+      .reduce((a, b) => (b.length > a.length ? b : a), '');
+  }
+  function sliceUi() {
+    $$('#slice .slot').forEach((el) => { const f = slice[el.dataset.role]; el.classList.toggle('filled', !!f); $('.fname', el).textContent = f ? '✓ ' + f.name : 'Click or drop here'; });
+    const t = $('#sliceTitle'); if (!t.value || t.value === autoTitle) t.value = autoTitle = guessTitle();
+    $('#btnSlice').disabled = !(slice.full && slice.band && slice.drums);
+  }
+  /* several files at once: sort them by name, then fill what is left in order */
+  function sliceAdd(files, role) {
+    files = files.slice(0, 3);
+    if (files.length === 1 && role) slice[role] = files[0];
+    else {
+      if (files.length === 3) slice.full = slice.band = slice.drums = null;
+      const left = [], used = new Set();
+      for (const f of files) { const r = guessRole(f.name); if (r && !used.has(r)) { slice[r] = f; used.add(r); } else left.push(f); }
+      for (const f of left) { const r = ['full', 'band', 'drums'].find((k) => !slice[k]); if (r) slice[r] = f; }
+      if (left.length) toast('Check that each file is in the right box');
+    }
+    sliceUi();
+  }
+  $('#sliceAll').addEventListener('change', (e) => { sliceAdd([...e.target.files]); e.target.value = ''; });
+  $$('#slice .slot').forEach((el) => $('input', el).addEventListener('change', (e) => { if (e.target.files.length) sliceAdd([...e.target.files], el.dataset.role); e.target.value = ''; }));
+  $('#slice').addEventListener('dragover', (e) => { e.preventDefault(); e.stopPropagation(); drop.classList.remove('over'); $('#slice').classList.add('over'); });
+  $('#slice').addEventListener('dragleave', (e) => { if (!$('#slice').contains(e.relatedTarget)) $('#slice').classList.remove('over'); });
+  $('#slice').addEventListener('drop', (e) => {
+    e.preventDefault(); e.stopPropagation(); $('#slice').classList.remove('over'); drop.classList.remove('over');
+    const slot = e.target.closest('.slot'); if (e.dataTransfer.files.length) sliceAdd([...e.dataTransfer.files], slot && slot.dataset.role);
+  });
+  $('#btnSlice').addEventListener('click', async () => {
+    const b = $('#btnSlice'); if (b.disabled) return;
+    const fd = new FormData(); for (const k of ['full', 'band', 'drums']) fd.append(k, slice[k]);
+    fd.append('title', $('#sliceTitle').value); fd.append('artist', $('#sliceArtist').value);
+    b.disabled = true; b.textContent = 'Uploading…';
+    try {
+      await api('/api/projects/stems', { method: 'POST', body: fd });
+      slice.full = slice.band = slice.drums = null; autoTitle = ''; $('#sliceTitle').value = ''; $('#sliceArtist').value = '';
+    } catch (e) { toast('Upload failed: ' + e.message); }
+    b.textContent = 'Chart it'; sliceUi(); refreshLibrary();
+  });
+  sliceUi();
+
   $('#btnYt').addEventListener('click', async () => {
     const url = $('#ytUrl').value.trim(); if (!url) return toast('Paste a YouTube link first');
     try { await api('/api/projects/youtube', { method: 'POST', body: { url } }); $('#ytUrl').value = ''; refreshLibrary(); } catch (e) { toast(e.message); }
@@ -103,7 +154,12 @@
     updateBeatSummary(); updateSel();
     $('#exportInfo').textContent = proj.exported ? `Last export: ${proj.exported.path}` : '';
     $('#saveState').textContent = 'All changes saved';
-    $('#aiInfo').textContent = '';
+    $('#aiInfo').textContent = stemsInfo(proj.stems);
+  }
+  function stemsInfo(s) {
+    if (!s) return '';
+    const how = Object.values(s.method).every((m) => m === 'click and music agree') ? 'by the click, and the music confirms it' : Object.values(s.method).every((m) => m === 'music') ? 'by the music (no click found)' : 'by the click and the music';
+    return ['Charted from the real drum track.', `Tracks lined up ${how}.`, ...s.notes].join(' ');
   }
   function setHead(proj) {
     $('#edTitle').textContent = proj.meta.title || 'Untitled'; $('#edArtist').textContent = proj.meta.artist || '';

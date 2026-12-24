@@ -6,7 +6,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Oxanium:wght@500;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css?v=1">
+<link rel="stylesheet" href="css/style.css?v=2">
 </head>
 <body>
 
@@ -29,6 +29,17 @@
         <div class="ytrow"><input id="ytUrl" class="input" placeholder="https://www.youtube.com/watch?v=…"><button class="btn primary" id="btnYt">Chart it</button></div>
         <div class="muted small">The AI splits the drums from the band, finds the beat and charts every hit. About a minute per song on your GPU.</div>
       </div>
+    </div>
+    <div class="slice" id="slice">
+      <div class="slicehead"><div><div class="ytlabel">Soundslice song <span class="muted">(three tracks)</span></div>
+        <div class="muted small">Have the full mix, the drumless and the drums-only track? Add all three. They are lined up by the click at the start, and the chart is made from the real drum track, so nothing has to be split by AI.</div></div>
+        <label class="btn" id="slicePick">Choose all three<input type="file" id="sliceAll" accept=".mp3,.wav,.flac,.m4a,.ogg,.opus,audio/*" multiple hidden></label></div>
+      <div class="slots">
+        <label class="slot" data-role="full"><input type="file" accept=".mp3,.wav,.flac,.m4a,.ogg,.opus,audio/*" hidden><b>Full mix</b><span class="muted small">Playthrough</span><span class="fname"></span></label>
+        <label class="slot" data-role="band"><input type="file" accept=".mp3,.wav,.flac,.m4a,.ogg,.opus,audio/*" hidden><b>Drumless</b><span class="muted small">Band without drums</span><span class="fname"></span></label>
+        <label class="slot" data-role="drums"><input type="file" accept=".mp3,.wav,.flac,.m4a,.ogg,.opus,audio/*" hidden><b>Drums only</b><span class="muted small">Just the drum track</span><span class="fname"></span></label>
+      </div>
+      <div class="ytrow"><input id="sliceTitle" class="input" placeholder="Song title"><input id="sliceArtist" class="input" placeholder="Artist"><button class="btn primary" id="btnSlice" disabled>Chart it</button></div>
     </div>
     <div class="libhead"><h2>Your charts</h2><span class="muted" id="libCount"></span></div>
     <div id="songs" class="songs"></div>
@@ -220,6 +231,6 @@
 <script src="js/sprites.js?v=1"></script>
 <script src="js/audio.js?v=1"></script>
 <script src="js/editor.js?v=1"></script>
-<script src="js/app.js?v=2"></script>
+<script src="js/app.js?v=3"></script>
 </body>
 </html>

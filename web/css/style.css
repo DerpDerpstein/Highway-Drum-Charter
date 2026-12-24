@@ -42,6 +42,15 @@ input[type=range]{width:100%;accent-color:var(--orange)}
 .yt{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px;display:flex;flex-direction:column;gap:10px;justify-content:center}
 .ytlabel{font-weight:700}
 .ytrow{display:flex;gap:10px}
+.slice{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px;display:flex;flex-direction:column;gap:12px;margin:-8px 0 26px}
+.slice.over{border-color:rgba(127,227,255,.5);background:#151229}
+.slicehead{display:flex;gap:18px;align-items:flex-start;justify-content:space-between}
+.slots{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.slot{border:2px dashed rgba(127,227,255,.3);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:2px;cursor:pointer;min-width:0}
+.slot:hover{background:rgba(127,227,255,.06)}
+.slot.filled{border-style:solid;border-color:rgba(34,211,74,.55)}
+.slot .fname{font-size:12.5px;color:var(--accent);margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.slot.filled .fname{color:#8df0a4}
 .libhead{display:flex;align-items:baseline;gap:12px;margin-bottom:12px}
 .songs{display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:14px}
 .song{display:flex;gap:16px;align-items:center;padding:12px;border-radius:16px;background:var(--panel);border:2px solid var(--line);min-width:0}

@@ -112,6 +112,7 @@ def list_projects():
             "status": p.get("status"), "created": p.get("created"), "duration": p.get("duration"),
             "notes": len(p.get("notes") or []), "art": (d / "album.jpg").exists(),
             "exported": p.get("exported"), "error": p.get("error"),
+            "kind": (p.get("source") or {}).get("kind"),
         })
     out.sort(key=lambda x: x.get("created") or 0, reverse=True)
     return out
